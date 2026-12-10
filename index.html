@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Local Message Editor — статистика</title>
+<style>
+:root{color-scheme:light dark;--bg:#f4f5f8;--panel:#fff;--fg:#17202e;--muted:#697386;--line:#e0e5ed;--accent:#4263eb}
+@media(prefers-color-scheme:dark){:root{--bg:#11141b;--panel:#1a1f2a;--fg:#e8ecf5;--muted:#a2acc0;--line:#303747;--accent:#8ca2ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}main{max-width:980px;margin:auto;padding:32px 18px 56px}h1{font-size:clamp(26px,5vw,40px);margin:0 0 5px;letter-spacing:-.04em}p{color:var(--muted);margin:0 0 16px}.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:26px 0}.metric,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}.metric{padding:18px}.metric strong{display:block;font-size:32px;line-height:1.2;font-variant-numeric:tabular-nums}.metric span,small{color:var(--muted)}.panel{overflow:hidden}.toolbar{display:flex;flex-wrap:wrap;gap:10px;padding:14px;border-bottom:1px solid var(--line)}input,button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);padding:9px 12px;border-radius:8px}input{flex:1;min-width:170px}button{cursor:pointer}button:disabled{opacity:.5;cursor:default}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:480px}th,td{text-align:left;padding:13px 15px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}tr:last-child td{border-bottom:0}.bar{height:5px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:5px}.bar i{display:block;background:var(--accent);height:100%;border-radius:4px}#status{padding:12px 15px;color:var(--muted);font-size:13px}footer{margin-top:20px;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body><main>
+<div class="eyebrow">Local Message Editor / Analytics</div>
+<h1>Модели устройств</h1><p>Добровольная статистика использования плагина.</p>
+<section class="metrics" aria-label="Сводка"><div class="metric"><strong id="total">—</strong><span>Отправок</span></div><div class="metric"><strong id="models">—</strong><span>Уникальных сочетаний модели и производителя</span></div></section>
+<section class="panel"><div class="toolbar"><input id="filter" placeholder="Поиск модели или производителя" aria-label="Поиск"><select id="sort" aria-label="Сортировка"><option value="count">По числу отправок</option><option value="name">По названию</option></select><button id="refresh">Обновить</button><button id="csv" disabled>CSV</button></div>
+<div class="scroll"><table><thead><tr><th>Производитель</th><th>Модель</th><th class="num">Отправок</th><th class="num">Доля</th></tr></thead><tbody id="rows"></tbody></table></div><div id="status" role="status">Загрузка…</div></section>
+<footer>Счётчик отражает число принятых добровольных отправок, а не количество уникальных людей или активных установок. Нет идентификаторов, истории сообщений или индивидуальных записей. Данные могут содержать повторные и недостоверные отправки.</footer>
+</main><script>
+const PWD = 'Polka1213!Secure-key';
+if (prompt('Введите пароль для доступа к статистике:') !== PWD) {
+  document.body.innerHTML = '<main><h1>jj</h1><p>sd</p></main>';
+  throw new Error('access denied');
+}
+
+const API = 'https://YOUR-WORKER.YOUR-SUBDOMAIN.workers.dev';
+const $ = id=>document.getElementById(id); const fmt=new Intl.NumberFormat('ru-RU');
+let rows=[], total=0, loaded=false;
+function filtered(){const q=$('filter').value.toLocaleLowerCase().trim();const data=rows.filter(r=>(r.manufacturer+' '+r.model).toLocaleLowerCase().includes(q));return data.sort($('sort').value==='name'?(a,b)=>(a.manufacturer+' '+a.model).localeCompare(b.manufacturer+' '+b.model): (a,b)=>b.reports-a.reports);}
+function render(){const body=$('rows'); body.replaceChildren();if(!loaded)return; const data=filtered();for(const r of data){const tr=document.createElement('tr');for(const v of [r.manufacturer,r.model,fmt.format(r.reports)]){const td=document.createElement('td');td.textContent=v;tr.append(td);}tr.lastChild.className='num';const td=document.createElement('td');td.className='num';const share=total?100*r.reports/total:0;td.textContent=share.toFixed(1)+'%';const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');fill.style.width=Math.max(0,Math.min(100,share))+'%';bar.append(fill);td.append(bar);tr.append(td);body.append(tr);} $('status').textContent=data.length?`Показано ${fmt.format(data.length)} из ${fmt.format(rows.length)} моделей`:'Нет данных по выбранному фильтру';$('csv').disabled=!data.length;}
+async function load(){ $('refresh').disabled=true;$('status').textContent='Загрузка…';try{if(API.includes('YOUR-'))throw new Error('Укажи адрес Worker в настройке API в index.html');const response=await fetch(API+'/v1/stats',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!response.ok)throw new Error('HTTP '+response.status);const data=await response.json();if(!Array.isArray(data.rows)||!Number.isSafeInteger(data.total))throw new Error('Некорректный ответ API');rows=data.rows;total=data.total;loaded=true;$('total').textContent=fmt.format(total);$('models').textContent=fmt.format(rows.length);render();}catch(e){$('status').textContent='Не удалось загрузить: '+e.message;}finally{$('refresh').disabled=false;}}
+$('filter').addEventListener('input',render);$('sort').addEventListener('change',render);$('refresh').addEventListener('click',load);
+const csvCell=v=>{let s=String(v);if(/^[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';};
+$('csv').addEventListener('click',()=>{const csv='\ufeff'+[['Производитель','Модель','Отправок'],...filtered().map(r=>[r.manufacturer,r.model,r.reports])].map(r=>r.map(csvCell).join(';')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='lme-stats.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});load();
+</script></body></html>
